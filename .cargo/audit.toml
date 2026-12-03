@@ -17,15 +17,55 @@
 #   patched 1.0.10 ones; the advisory matches it by version only. Reached through tonic 0.12 ← google-cloud-gax
 #   ← google-cloud-kms ← lifegw (optional GCP KMS feature). cargo-deny's advisory check passes and still guards
 #   webpki-roots 1.x. Remove when tonic / google-cloud-kms stop requiring webpki-roots 0.26.
+# RUSTSEC-2026-0387 — crypto-bigint 0.5.5 timing side channel. Patched only in >=0.7.6 (no 0.5 backport).
+#   Via elliptic-curve 0.13 ← k256 0.13 / p256 0.13. Fix requires the RustCrypto 0.14 migration
+#   (signature 3, sha2 0.11, ecdsa 0.17). Same ignore as deny.toml.
+# RUSTSEC-2026-0462 — rmcp <3.9.0 unbounded Streamable HTTP client bodies. Vulnerable client transports
+#   are not in the workspace feature set (child-process, stdio, streamable HTTP server only). rmcp 3.x is
+#   a breaking SDK rewrite (MSRV 1.88).
+# RUSTSEC-2026-0543 / -0555 / -0542 — chrono, chrono-tz, and humantime are unmaintained (no patched release).
+#   chrono is a direct workspace dep; chrono-tz arrives via arrow-array; humantime via object_store.
+#   Replacement is jiff/time, a workspace API migration.
+# RUSTSEC-2026-0620 — curve25519-dalek 4.1.3 AVX-512 bug, patched only in >=5.1.0 (ed25519-dalek 3).
+#   On 4.0–4.1.3 the bad backend is nightly-only; this repo builds stable 1.99.0. See deny.toml.
+# RUSTSEC-2026-0459 — libsqlite3-sys 0.30.1 (CVE-2026-119375), patched in >=0.39.0. sqlx-sqlite 0.8.6
+#   requires ^0.30.1, so 0.39 cannot be selected. The sqlite feature is not enabled (postgres only;
+#   `cargo tree -i sqlx-sqlite` is empty). The package stays in Cargo.lock as an unused optional sqlx dep,
+#   which cargo audit still scans. cargo-deny does not, because it follows the feature graph.
+# RUSTSEC-2026-0441 — pin-utils unmaintained (repo archived). Transitive via aws-smithy and nix 0.25
+#   (portable-pty). 0.1.1 does not clear an all-versions unmaintained advisory.
+# RUSTSEC-2026-0173 — proc-macro-error2 unmaintained, transitive via tabled_derive → tabled → life-cli.
+#   cargo-deny's workspace unmaintained lint does not match it (ignore there warns advisory-not-detected).
+# RUSTSEC-2024-0449 — unsafe-libyaml unmaintained, via serde_yaml 0.9 (BRO-3201). Same deny-lint note as -0173.
+# RUSTSEC-2026-0442 — arrow-data 54.3.1 unsound RunEndEncoded reads. No 54.x patch (fixed in >=57.3.2).
+#   Via lance 0.24 / datafusion 45. Rolls off with that stack upgrade.
+# RUSTSEC-2026-0253 — lru 0.12.5 pop() panic-safety UAF, fixed in 0.18.2. lru 0.18.5 is already locked
+#   (ratatui). The 0.12.5 copy is tantivy 0.22 ← lance 0.24 ← lago-lance; tantivy 0.22 cannot select 0.18
+#   and there is no 0.12 backport. Trigger needs a panicking key Drop plus catch_unwind.
+# RUSTSEC-2024-0384 / -0436 / -2017-0008 — instant, paste, and serial are unmaintained.
+#   cargo-deny no longer matches them (advisory-not-detected), so they are not ignored in deny.toml.
+#   cargo audit still warns, and there is no patched release.
 [advisories]
 ignore = [
     "RUSTSEC-2026-0381",
     "RUSTSEC-2023-0071",
     "RUSTSEC-2024-0384",
     "RUSTSEC-2024-0436",
-    "RUSTSEC-2025-0134",
     "RUSTSEC-2017-0008",
+    "RUSTSEC-2025-0134",
     "RUSTSEC-2026-0002",
     "RUSTSEC-2026-0194",
     "RUSTSEC-2026-0195",
+    "RUSTSEC-2026-0387",
+    "RUSTSEC-2026-0462",
+    "RUSTSEC-2026-0543",
+    "RUSTSEC-2026-0555",
+    "RUSTSEC-2026-0542",
+    "RUSTSEC-2026-0620",
+    "RUSTSEC-2026-0459",
+    "RUSTSEC-2026-0441",
+    "RUSTSEC-2026-0173",
+    "RUSTSEC-2024-0449",
+    "RUSTSEC-2026-0442",
+    "RUSTSEC-2026-0253",
 ]
