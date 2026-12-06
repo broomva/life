@@ -161,6 +161,14 @@ Failing any gate blocks the next stage. No agent can bypass gates without explic
 
 Audit failures are **blocking**. All detected gaps must be resolved before agent operations resume.
 
+## Standing rules
+
+- Project commands must be run from within the respective project directory.
+- Branch names are validated `[a-zA-Z0-9_-]{1,64}` at BOTH trust boundaries (lifegw edge closes the WS; arcand returns INVALID_ARGUMENT).
+- Reinstall the `.githooks/` hooks if missing: `bash scripts/control/install_hooks.sh`.
+- Monitor the metrics defined in `docs/METALAYER.md` and `evals/control-metrics.yaml` during development. Degradation triggers recovery actions (`make recover`).
+- Keep documentation current: after every feature or fix, test counts and gap status in `docs/STATUS.md`; after architecture changes, `docs/ARCHITECTURE.md`; after roadmap milestones, `docs/ROADMAP.md`; after new patterns or tricky errors, the respective project's primer.
+
 ## Pre-Commit Workflow
 
 1. `cargo fmt` — auto-fix formatting
