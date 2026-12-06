@@ -64,6 +64,13 @@ All projects follow these rules (Spaces WASM module uses Rust 2021 edition due t
   - Prefer native `async fn` in traits; use `BoxFuture`/`async-trait` only for dyn-compatibility
   - Use `name.rs` file-based modules (not `mod.rs`)
 
+## Critical patterns
+
+- **Lago**: redb is synchronous — always use `spawn_blocking`; Journal trait uses `BoxFuture` for dyn-compatibility
+- **Spaces**: WASM module is deterministic (no filesystem, network, timers, or external RNG in reducers); client SDK uses blocking I/O — use `spawn_blocking` if mixing with async runtimes
+- **Autonomic**: Economic events use `EventKind::Custom` with `"autonomic."` prefix for forward-compatible persistence through Lago
+- **Haima**: Finance events use `EventKind::Custom` with `"finance."` prefix. Private keys are zeroized on drop and encrypted with ChaCha20-Poly1305.
+
 ## Harness Commands
 
 The harness provides deterministic, scriptable commands for autonomous agent operations. Harness-only targets are defined in `Makefile.harness`:
@@ -110,6 +117,8 @@ smoke (syntax/build) → check (lint + test) → test (full suite)
 ```
 
 Failing any gate blocks the next stage. No agent can bypass gates without explicit policy escalation.
+
+Audit failures are **blocking**. All detected gaps must be resolved before agent operations resume.
 
 ## Pre-Commit Workflow
 
