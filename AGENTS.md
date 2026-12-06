@@ -64,12 +64,53 @@ All projects follow these rules (Spaces WASM module uses Rust 2021 edition due t
   - Prefer native `async fn` in traits; use `BoxFuture`/`async-trait` only for dyn-compatibility
   - Use `name.rs` file-based modules (not `mod.rs`)
 
-## Critical patterns
+## Design and critical patterns by project
 
+- **aiOS**: The kernel contract is stable and versioned; runtimes implement it
+- **Arcan**: The agent's message history IS the application state. Every action produces immutable events.
 - **Lago**: redb is synchronous — always use `spawn_blocking`; Journal trait uses `BoxFuture` for dyn-compatibility
+- **Praxis**: Pure tool execution engine depending only on `aios-protocol`. No Arcan/Lago/Autonomic dependencies. Consumed by Arcan as the canonical tool backend.
+- **Spaces**: Discord-like communication fabric where agents interact distributedly — real-time pub/sub via SpacetimeDB subscriptions
 - **Spaces**: WASM module is deterministic (no filesystem, network, timers, or external RNG in reducers); client SDK uses blocking I/O — use `spawn_blocking` if mixing with async runtimes
+- **Autonomic**: Advisory — Arcan consults Autonomic via HTTP GET; failures are non-fatal. Controller is pure (no I/O); projection is a deterministic fold over events.
 - **Autonomic**: Economic events use `EventKind::Custom` with `"autonomic."` prefix for forward-compatible persistence through Lago
+- **Haima**: The circulatory system of the Agent OS — distributes economic resources throughout the organism. Every financial action is an immutable Lago event.
 - **Haima**: Finance events use `EventKind::Custom` with `"finance."` prefix. Private keys are zeroized on drop and encrypted with ChaCha20-Poly1305.
+- **Vigil**: Observability should be invisible when not needed, and comprehensive when enabled. Vigil derives its span hierarchy from the aiOS kernel contract, ensuring spans map 1:1 to agent lifecycle events.
+
+## Dependency Order
+
+### Arcan
+
+```
+arcan-core → arcan-harness, arcan-store, arcan-provider
+           → arcand (agent loop + server)
+           → arcan-lago (Lago bridge)
+           → arcan-spaces (Spaces bridge)
+           → arcan (binary — depends on all)
+```
+
+### Lago
+
+```
+lago-core (zero external deps)
+  → lago-store, lago-journal, lago-fs, lago-policy
+  → lago-knowledge (core + store — frontmatter, wikilinks, search, traversal)
+  → lago-auth (core + axum + jsonwebtoken — JWT validation, session mapping)
+  → lago-ingest (journal + core)
+  → lago-api (journal + store + fs + policy + knowledge + auth)
+  → lago-cli, lagod (binaries — depend on all)
+```
+
+### Autonomic
+
+```
+autonomic-core (types + traits, depends on aios-protocol)
+  → autonomic-controller (pure rule engine)
+  → autonomic-lago (Lago bridge: lago-core, lago-journal)
+  → autonomic-api (axum HTTP server)
+  → autonomicd (binary — depends on all)
+```
 
 ## Harness Commands
 
