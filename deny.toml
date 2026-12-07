@@ -10,26 +10,49 @@ no-default-features = false
 [advisories]
 version = 2
 ignore = [
-    "RUSTSEC-2024-0384",  # instant unmaintained — transitive dep via mock_instant, no replacement yet
-    "RUSTSEC-2024-0436",  # paste unmaintained — widely used, no security issue
     "RUSTSEC-2025-0134",  # rustls-pemfile unmaintained — transitive, migration to rustls-pki-types planned
-    "RUSTSEC-2017-0008",  # serial unmaintained — transitive dep, no impact on agent runtime
-    "RUSTSEC-2026-0173",  # proc-macro-error2 unmaintained — transitive via tabled_derive→tabled (CLI table rendering only); migrating off tabled tracked as a follow-up dep change
     "RUSTSEC-2026-0194",  # quick-xml quadratic-attr DoS — deep-transitive (object_store→datafusion 45→lance→lago-lance→arcan); patched only >=0.41.0 (semver-breaking, needs the lance/datafusion stack upgrade). Reachable only on UNTRUSTED XML via NsReader; life uses quick-xml via object_store against trusted cloud storage. Rolls off with the lance/datafusion upgrade.
     "RUSTSEC-2026-0195",  # quick-xml unbounded-namespace-alloc DoS — same provenance + mitigation as RUSTSEC-2026-0194.
-    # RUSTSEC-2024-0449 — unsafe-libyaml unmaintained (archived 2024-03; informational, no CVE).
-    # Only reached via serde_yaml 0.9 (deprecated), a direct dep of five crates: arcan-lago,
-    # ergon, praxis-skills, plus lago-api + lago-knowledge (dev-deps). Swapping the YAML
-    # parser across those crates is not a local change, so it is ignored here (BRO-3201).
-    # Remove when serde_yaml is replaced by a safe-Rust parser (e.g. serde-saphyr) and
-    # `cargo tree -i unsafe-libyaml` comes back empty. Note serde_yaml_ng still pulls it in.
-    "RUSTSEC-2024-0449",
-    # RUSTSEC-2026-0104 (rustls-webpki CRL panic) removed 2026-09-26: rustls-webpki
-    # is now 0.103.15 (patched >=0.103.13) and cargo-deny reports
-    # "advisory was not encountered".
-    # RUSTSEC-2026-0002 (lru IterMut unsoundness) removed 2026-06-10: the
-    # advisory no longer matches any crate in the graph (cargo-deny
-    # "no crate matched advisory criteria").
+    # RUSTSEC-2026-0387 — crypto-bigint 0.5.5 timing variability in operations
+    # meant to be constant-time. Patched only in >=0.7.6; the 0.5 line has no
+    # backport. Locked via elliptic-curve 0.13.8 ← k256 0.13 / p256 0.13
+    # (anima-identity, haima-wallet, lifegw, soma, lago-auth). The fix is the
+    # RustCrypto 0.14 migration (k256/p256 0.14, elliptic-curve 0.14, ecdsa 0.17,
+    # signature 3, sha2 0.11), which is a workspace-wide semver break, not a
+    # lockfile bump. Remove when that migration lands.
+    "RUSTSEC-2026-0387",
+    # RUSTSEC-2026-0462 — rmcp <3.9.0 buffers Streamable HTTP *client* response
+    # bodies without a limit (transport-streamable-http-client-reqwest and
+    # transport-streamable-http-client-unix-socket). Workspace features are
+    # client, server, macros, transport-child-process, transport-io, and
+    # transport-streamable-http-server. praxis-mcp-bridge speaks child-process,
+    # stdio, and the streamable HTTP server; the vulnerable client transports
+    # are not enabled. rmcp 3.x (MSRV 1.88) is a breaking SDK rewrite.
+    "RUSTSEC-2026-0462",
+    # RUSTSEC-2026-0543 — chrono is unmaintained; every published version matches
+    # and there is no patched release. It is a direct workspace dependency
+    # (kernel, identity, persistence, sqlx, arrow). Replacing it with jiff or
+    # time is an API migration, not a `cargo update`.
+    "RUSTSEC-2026-0543",
+    # RUSTSEC-2026-0620 — curve25519-dalek AVX-512 scalar-multiplication bug,
+    # patched only in >=5.1.0. Locked 4.1.3 is via ed25519-dalek 2.2
+    # (anima-identity, lago-auth, spaces-a2a). For 4.0.0–4.1.3 the advisory
+    # requires a nightly build so the AVX-512 backend can be selected at
+    # runtime; stable does not compile that backend. This repo pins stable
+    # 1.99.0 (MSRV 1.93). ed25519-dalek 3 pulls curve25519-dalek 5 plus
+    # signature 3, sha2 0.11, and rand_core 0.10. Do not build with nightly
+    # until that upgrade. Remove when ed25519-dalek 3 lands.
+    "RUSTSEC-2026-0620",
+    # Removed 2026-12-02 (cargo-deny "advisory was not encountered"):
+    # RUSTSEC-2017-0008 serial, RUSTSEC-2024-0384 instant, RUSTSEC-2024-0436 paste
+    # — those crates are gone from the graph.
+    # RUSTSEC-2024-0449 unsafe-libyaml and RUSTSEC-2026-0173 proc-macro-error2
+    # are still transitive (serde_yaml 0.9; tabled_derive → life-cli) but are
+    # unmaintained-only. cargo-deny's default unmaintained lint is "workspace",
+    # so an ignore here does not match and warns advisory-not-detected.
+    # cargo audit still reports them; they are ignored in .cargo/audit.toml.
+    # RUSTSEC-2026-0104 removed 2026-09-26 (rustls-webpki now patched).
+    # RUSTSEC-2026-0002 removed 2026-06-10 (lru IterMut advisory no longer matches).
 ]
 
 [licenses]
