@@ -270,7 +270,8 @@ pub fn build_git_section(workspace: &Path) -> Option<String> {
 /// 4. `<workspace>/.claude/rules/*.md` — Granular rule files (sorted)
 ///
 /// **Life framework context** (if running inside a Life Agent OS workspace):
-/// 5. `<workspace>/../CLAUDE.md` — Parent workspace instructions (e.g., `core/life/CLAUDE.md`)
+/// 5. `<workspace>/../CLAUDE.md` — Parent workspace instructions (e.g., `core/life/CLAUDE.md`),
+///    or `<workspace>/../AGENTS.md` when that file only imports it
 /// 6. `<workspace>/docs/STATUS.md` — Current implementation status
 /// 7. `<workspace>/docs/ARCHITECTURE.md` — System architecture
 /// 8. `<workspace>/docs/ROADMAP.md` — Development roadmap
@@ -298,9 +299,13 @@ pub fn load_project_instructions(workspace: &Path) -> Option<String> {
 
     // --- Life framework context (if present) ---
 
-    // Parent CLAUDE.md (e.g., core/life/CLAUDE.md when running in core/life/arcan/)
+    // Parent CLAUDE.md (e.g., core/life/CLAUDE.md when running in core/life/arcan/), or the
+    // AGENTS.md beside it when CLAUDE.md only imports that file
     if let Some(parent) = workspace.parent() {
-        let parent_claude = parent.join("CLAUDE.md");
+        let mut parent_claude = parent.join("CLAUDE.md");
+        if std::fs::read_to_string(&parent_claude).is_ok_and(|text| text.trim() == "@AGENTS.md") {
+            parent_claude = parent.join("AGENTS.md");
+        }
         if parent_claude.exists()
             && parent_claude != workspace.join("CLAUDE.md")
             && let Ok(content) = std::fs::read_to_string(&parent_claude)
@@ -928,6 +933,23 @@ mod tests {
         assert!(result.contains("Style rules."));
         assert!(result.contains("All green."));
         assert!(result.contains("version: 1"));
+    }
+
+    #[test]
+    fn test_parent_instructions_follow_an_import_of_agents_md() {
+        let tmp = TempDir::new().unwrap();
+        let child = tmp.path().join("child");
+        std::fs::create_dir(&child).unwrap();
+        std::fs::write(tmp.path().join("AGENTS.md"), "parent rules").unwrap();
+        std::fs::write(tmp.path().join("CLAUDE.md"), "@AGENTS.md\n").unwrap();
+        let loaded = load_project_instructions(&child).unwrap();
+        assert!(loaded.contains("parent rules"));
+        assert!(!loaded.contains("@AGENTS.md"));
+
+        // A parent CLAUDE.md with rules of its own is still the one that loads.
+        std::fs::write(tmp.path().join("CLAUDE.md"), "own rules").unwrap();
+        let loaded = load_project_instructions(&child).unwrap();
+        assert!(loaded.contains("own rules") && !loaded.contains("parent rules"));
     }
 
     #[test]
