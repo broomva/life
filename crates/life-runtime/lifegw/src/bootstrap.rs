@@ -28,6 +28,7 @@ use tonic::service::Routes;
 use tonic_web::GrpcWebLayer;
 use tower::ServiceBuilder;
 use tower::ServiceExt;
+use tower_http::trace::TraceLayer;
 
 use life_runtime_proto::life::v1 as pb;
 
@@ -554,12 +555,91 @@ pub async fn serve_with_listener_and_signer(
     // `/v1/messages` routes, and falls back to the tonic-stack adapter
     // for everything else (including `/v1/agent/stream` which the WS
     // layer handles inside the tonic stack).
+
+    // Lumen M7-W (May 2026): Warp-compatible GraphQL surface.
+    // `/graphql/v2` (POST, queries+mutations) and `/graphql-ws` (WS,
+    // single `warpDriveUpdates` subscription) match upstream Warp's
+    // wire paths verbatim so a patched warp-oss binary (built via
+    // `apps/warp-oss-patch/`) drives an arcan-backed agent task
+    // end-to-end. Spec C₂ + C₃ ground truth at
+    // `docs/superpowers/specs/2026-05-10-lumen-warp-on-life-design.md`.
+    let warp_schema = crate::warp_graphql::adapter::WarpSchema::build().map_err(|e| {
+        crate::error::LifegwError::Config(format!("warp_graphql schema build failed: {e}"))
+    })?;
+    let warp_dataloaders = Arc::new(crate::warp_graphql::dataloader::LifedDataloaders::new(
+        upstream_channel.clone(),
+    ));
+    let warp_state = crate::warp_graphql::route::WarpRouteState {
+        schema: warp_schema,
+        jwks: Arc::clone(&jwks),
+        dataloaders: warp_dataloaders,
+        // Lumen caps are minted via the Tier-2 mint path (Spec C₃ §5);
+        // the issuer is the same `cfg.auth.tier2_issuer` lifegw uses
+        // for its own minted caps — typically "lifegw".
+        expected_issuer: cfg.auth.tier2_issuer.clone(),
+        // Task 15 (M7-W): share the same `Arc<TierUserMinter>` the
+        // anima_state above already holds. Single signer, single
+        // published JWKS — every Tier-User cap (regardless of origin
+        // route) verifies against the same active kid.
+        minter: Arc::clone(&tier_user_minter),
+    };
+    let warp_graphql_router = crate::warp_graphql::route::routes(warp_state);
+
+    // Lumen Phase α₁: credential bootstrap. POST /life/v1/auth/bootstrap
+    // mints a Tier-User cap so `scripts/lumen-app.sh` can hand it to
+    // the warp-oss binary via `WARP_USER_SECRET`, bypassing Firebase /
+    // OAuth-via-browser entirely.
+    //
+    // Audience MUST be `"lumen"` so the minted JWS passes the
+    // warp_graphql route's `verify_to_claims(jwks, token, "lumen",
+    // expected_issuer)` check. The shared `tier_user_minter` above
+    // is anima-audience (`anima.user-cap`) and would 401 at the
+    // graphql route. We construct a dedicated `lumen_minter` here
+    // using the SAME signer (shared `Arc<dyn KmsSigner>`) so the
+    // published JWKS already covers it — verifiers don't need
+    // bootstrap-specific config. TTL matches the anima default
+    // (15 min); future refresh-loop work can extend it.
+    let lumen_minter = Arc::new(crate::auth::tier_user::TierUserMinter::new(
+        Arc::clone(tier_user_minter.signer()),
+        cfg.auth.tier2_issuer.clone(),
+        "lumen".to_string(),
+        crate::auth::tier_user::DEFAULT_TIER_USER_TTL,
+    ));
+    let auth_bootstrap_state = crate::services::auth_bootstrap::AuthBootstrapState {
+        minter: lumen_minter,
+        dev_signer_enabled: cfg.auth.dev_signer_enabled,
+    };
+    let auth_bootstrap_router = crate::services::auth_bootstrap::router(auth_bootstrap_state);
+
+    // Compose: top-level axum router that nests `/anima/custody/*`,
+    // merges the `/v1/agent/create_session` route, merges the
+    // warp_graphql `/graphql/v2` + `/graphql-ws` routes, merges the
+    // Phase α₁ `/life/v1/auth/bootstrap` route, and falls back to the
+    // tonic-stack adapter for everything else (including
+    // `/v1/agent/stream` which the WS layer handles inside the tonic
+    // stack).
+    // Lumen Phase α (broomva): wrap the top-level router with
+    // tower-http's TraceLayer so every decoded HTTP request (post-TLS,
+    // post-routing) lands as a structured tracing span. Without this,
+    // lifegw was opaque at the per-request level — a Layer 2-GUI run
+    // with Lumen reaching out for `FreeAvailableModels` produced
+    // exactly zero log lines on the server side, leaving us unable to
+    // empirically distinguish "the call succeeded silently" from "the
+    // call was cached / skipped / failed at a lower layer". TraceLayer
+    // emits a span per request with method + path + status + latency at
+    // DEBUG, plus higher-level events at INFO when configured.
+    // Compose both surfaces: Anthropic `/v1/messages`, Warp GraphQL,
+    // and the Phase α₁ auth bootstrap, then fall back to the tonic stack.
+    // TraceLayer records every decoded HTTP request.
     let app: axum::Router<()> = axum::Router::new()
         .nest("/anima/custody", anima_router)
         .nest("/haima/x402", haima_x402_router)
         .merge(agent_http_router)
         .merge(anthropic_router)
-        .fallback_service(tonic_stack_adapted);
+        .merge(warp_graphql_router)
+        .merge(auth_bootstrap_router)
+        .fallback_service(tonic_stack_adapted)
+        .layer(TraceLayer::new_for_http());
 
     // Convert the axum router's response body to tonic::body::Body so
     // the existing `serve_connections` body-type contract holds.

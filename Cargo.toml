@@ -307,6 +307,8 @@ failsafe = { version = "1", default-features = false }
 # ── External dependencies ──
 assert_matches = "1"
 anyhow = "1"
+async-graphql = { version = "7.2", default-features = false, features = ["chrono", "uuid", "dynamic-schema", "playground", "dataloader"] }
+async-graphql-axum = "7.2"
 async-stream = "0.3"
 async-trait = "0.1"
 arrow = { version = "53", features = ["json"] }
