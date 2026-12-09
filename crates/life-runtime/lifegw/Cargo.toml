@@ -88,9 +88,9 @@ tokio-tungstenite = { version = "0.26", default-features = false, features = ["h
 # Removing TLS 1.2 eliminates CBC-mode + RSA key-exchange + downgrade
 # (POODLE-class) risk and aligns with the "asymmetric signing only"
 # spirit of the master spec.
-rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 rustls-pemfile = "2"
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs"] }
 
 # JWT mint + verify
 jsonwebtoken.workspace = true
@@ -226,8 +226,8 @@ arcan-proxy = { path = "../arcan-proxy" }
 http-body-util = "0.1"
 hyper = { version = "1", features = ["full"] }
 hyper-util = { version = "0.1", features = ["full"] }
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 rustls-pemfile = "2"
 # Sub-phase B integration test mounts a Vercel-style JWKS server at
 # 127.0.0.1:0 to verify the real JWKS path end-to-end.
