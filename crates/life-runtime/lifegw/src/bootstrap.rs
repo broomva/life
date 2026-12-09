@@ -986,7 +986,7 @@ fn publish_jwks_atomic(path: &Path, signer: &dyn KmsSigner) -> LifegwResult<()> 
 /// requires this dance before any TLS handshake. Multiple calls are
 /// harmless — only the first installation has effect.
 pub(crate) fn install_default_crypto_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 }
 
 #[cfg(test)]

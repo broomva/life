@@ -184,7 +184,7 @@ mod tests {
     #[test]
     fn build_acceptor_round_trip() {
         // rustls in tests requires the default crypto provider be installed once.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let dir = TempDir::new().expect("tempdir");
         let (cert_path, key_path) = generate_self_signed(dir.path());
 
@@ -211,7 +211,7 @@ mod tests {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use tokio::net::TcpStream;
 
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let dir = TempDir::new().expect("tempdir");
         let (cert_path, key_path) = generate_self_signed(dir.path());
         let cert_pem = std::fs::read(&cert_path).expect("read cert pem");
