@@ -140,6 +140,12 @@ async fn bootstrap_handler(
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
 
+    if !state.dev_signer_enabled {
+        // Fail closed in non-dev deployments: unauthenticated user_id bootstrap
+        // is strictly local-dev only and must never mint production tokens.
+        return Err(AuthBootstrapError::Disabled);
+    }
+
     if state.dev_signer_enabled {
         // Dev-shortcut path: emit `dev-cap-token-for-lumen/{user_id}`.
         // The warp_graphql verifier's `verify_capability_token` accepts
@@ -193,6 +199,7 @@ async fn bootstrap_handler(
 /// surface forward-compatible.
 #[derive(Debug)]
 pub enum AuthBootstrapError {
+    Disabled,
     InvalidUserId,
     Mint(String),
 }
@@ -206,6 +213,13 @@ struct ErrorBody {
 impl IntoResponse for AuthBootstrapError {
     fn into_response(self) -> axum::response::Response {
         let (status, body) = match self {
+            AuthBootstrapError::Disabled => (
+                StatusCode::FORBIDDEN,
+                ErrorBody {
+                    error: "auth bootstrap is disabled outside local dev mode".to_string(),
+                    code: "BOOTSTRAP_DISABLED",
+                },
+            ),
             AuthBootstrapError::InvalidUserId => (
                 StatusCode::BAD_REQUEST,
                 ErrorBody {
@@ -251,11 +265,11 @@ mod tests {
     }
 
     fn test_state() -> AuthBootstrapState {
-        test_state_prod()
+        test_state_dev()
     }
 
     #[tokio::test]
-    async fn happy_path_prod_returns_signed_jws() {
+    async fn prod_mode_rejects_unauthenticated_bootstrap_403() {
         let app = router(test_state_prod());
         let body = serde_json::json!({"user_id": "lumen-local"}).to_string();
         let resp = app
@@ -269,14 +283,10 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
         let bytes = resp.into_body().collect().await.unwrap().to_bytes();
-        let parsed: BootstrapResponse = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(parsed.token_type, "Bearer");
-        assert_eq!(parsed.user_id, "lumen-local");
-        assert!(parsed.access_token.contains('.'), "token must be a JWS");
-        assert!(parsed.expires_in > 0);
-        assert!(parsed.expires_at > 0);
+        let body_json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body_json["code"], "BOOTSTRAP_DISABLED");
     }
 
     #[tokio::test]

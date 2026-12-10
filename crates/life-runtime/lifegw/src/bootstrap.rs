@@ -569,47 +569,35 @@ pub async fn serve_with_listener_and_signer(
     let warp_dataloaders = Arc::new(crate::warp_graphql::dataloader::LifedDataloaders::new(
         upstream_channel.clone(),
     ));
-    let warp_state = crate::warp_graphql::route::WarpRouteState {
-        schema: warp_schema,
-        jwks: Arc::clone(&jwks),
-        dataloaders: warp_dataloaders,
-        // Lumen caps are minted via the Tier-2 mint path (Spec C₃ §5);
-        // the issuer is the same `cfg.auth.tier2_issuer` lifegw uses
-        // for its own minted caps — typically "lifegw".
-        expected_issuer: cfg.auth.tier2_issuer.clone(),
-        // Task 15 (M7-W): share the same `Arc<TierUserMinter>` the
-        // anima_state above already holds. Single signer, single
-        // published JWKS — every Tier-User cap (regardless of origin
-        // route) verifies against the same active kid.
-        minter: Arc::clone(&tier_user_minter),
-    };
-    let warp_graphql_router = crate::warp_graphql::route::routes(warp_state);
-
-    // Lumen Phase α₁: credential bootstrap. POST /life/v1/auth/bootstrap
-    // mints a Tier-User cap so `scripts/lumen-app.sh` can hand it to
-    // the warp-oss binary via `WARP_USER_SECRET`, bypassing Firebase /
-    // OAuth-via-browser entirely.
-    //
-    // Audience MUST be `"lumen"` so the minted JWS passes the
-    // warp_graphql route's `verify_to_claims(jwks, token, "lumen",
-    // expected_issuer)` check. The shared `tier_user_minter` above
-    // is anima-audience (`anima.user-cap`) and would 401 at the
-    // graphql route. We construct a dedicated `lumen_minter` here
-    // using the SAME signer (shared `Arc<dyn KmsSigner>`) so the
-    // published JWKS already covers it — verifiers don't need
-    // bootstrap-specific config. TTL matches the anima default
-    // (15 min); future refresh-loop work can extend it.
+    // Dedicated Lumen-audience Tier-User minter sharing the same signer &
+    // published JWKS so refreshed tokens (`mintCustomToken`) pass the
+    // warp_graphql route's `aud == "lumen"` verification.
     let lumen_minter = Arc::new(crate::auth::tier_user::TierUserMinter::new(
         Arc::clone(tier_user_minter.signer()),
         cfg.auth.tier2_issuer.clone(),
         "lumen".to_string(),
         crate::auth::tier_user::DEFAULT_TIER_USER_TTL,
     ));
-    let auth_bootstrap_state = crate::services::auth_bootstrap::AuthBootstrapState {
-        minter: lumen_minter,
-        dev_signer_enabled: cfg.auth.dev_signer_enabled,
+    let warp_state = crate::warp_graphql::route::WarpRouteState {
+        schema: warp_schema,
+        jwks: Arc::clone(&jwks),
+        dataloaders: warp_dataloaders,
+        expected_issuer: cfg.auth.tier2_issuer.clone(),
+        minter: Arc::clone(&lumen_minter),
     };
-    let auth_bootstrap_router = crate::services::auth_bootstrap::router(auth_bootstrap_state);
+    let warp_graphql_router = crate::warp_graphql::route::routes(warp_state);
+
+    let auth_bootstrap_router = if cfg.auth.dev_signer_enabled {
+        let auth_bootstrap_state = crate::services::auth_bootstrap::AuthBootstrapState {
+            minter: lumen_minter,
+            dev_signer_enabled: true,
+        };
+        Some(crate::services::auth_bootstrap::router(
+            auth_bootstrap_state,
+        ))
+    } else {
+        None
+    };
 
     // Compose: top-level axum router that nests `/anima/custody/*`,
     // merges the `/v1/agent/create_session` route, merges the
@@ -631,13 +619,18 @@ pub async fn serve_with_listener_and_signer(
     // Compose both surfaces: Anthropic `/v1/messages`, Warp GraphQL,
     // and the Phase α₁ auth bootstrap, then fall back to the tonic stack.
     // TraceLayer records every decoded HTTP request.
-    let app: axum::Router<()> = axum::Router::new()
+    let base_app: axum::Router<()> = axum::Router::new()
         .nest("/anima/custody", anima_router)
         .nest("/haima/x402", haima_x402_router)
         .merge(agent_http_router)
         .merge(anthropic_router)
-        .merge(warp_graphql_router)
-        .merge(auth_bootstrap_router)
+        .merge(warp_graphql_router);
+    let base_app = if let Some(bootstrap_router) = auth_bootstrap_router {
+        base_app.merge(bootstrap_router)
+    } else {
+        base_app
+    };
+    let app: axum::Router<()> = base_app
         .fallback_service(tonic_stack_adapted)
         .layer(TraceLayer::new_for_http());
 

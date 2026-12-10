@@ -199,7 +199,14 @@ pub fn resolve_mint_custom_token(rctx: ResolverContext<'_>) -> FieldFuture<'_> {
         // The minter's TTL is the configured `tier_user_ttl` (default
         // 15 min per Spec D D-Sub-C); Lumen does NOT widen this on
         // Phase α — the Warp client refreshes by re-calling this op.
-        let scope = vec!["agent:read".to_string(), "agent:write".to_string()];
+        // Preserve caller's verified non-anonymous scopes without escalating privileges.
+        let scope: Vec<String> = ctx
+            .claims
+            .scopes
+            .iter()
+            .filter(|s| s.as_str() != "agent:anonymous")
+            .cloned()
+            .collect();
         let (token, _expires_at) = ctx
             .minter
             .mint(ctx.user_id(), scope)
