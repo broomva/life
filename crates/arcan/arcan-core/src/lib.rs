@@ -11,6 +11,7 @@ pub mod queue;
 pub mod runtime;
 pub mod state;
 pub mod summarization;
+pub mod warp_agent;
 
 pub use context::{CompactionResult, ContextConfig, compact_messages, estimate_tokens};
 pub use context_compiler::{
