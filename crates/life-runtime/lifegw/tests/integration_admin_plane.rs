@@ -178,7 +178,7 @@ struct TestEnv {
 
 impl TestEnv {
     async fn start() -> Self {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let tempdir = TempDir::new().expect("tempdir");
         let lifed_socket = tempdir.path().join("life.sock");
         let admin_socket = tempdir.path().join("lifegw-admin.sock");

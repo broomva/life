@@ -257,7 +257,7 @@ mod tests {
     use tempfile::TempDir;
 
     fn install_default_provider() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     }
 
     fn write_self_signed(dir: &Path) -> (PathBuf, PathBuf) {
