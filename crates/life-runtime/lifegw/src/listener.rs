@@ -64,10 +64,14 @@ pub async fn bind(cfg_tls: &TlsConfig, cfg_listen: &ListenConfig) -> LifegwResul
 pub fn build_acceptor(cert_path: &Path, key_path: &Path) -> LifegwResult<TlsAcceptor> {
     let certs = load_certs(cert_path)?;
     let key = load_private_key(key_path)?;
-    let mut server_config = rustls::ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(certs, key)
-        .map_err(|e| LifegwError::Tls(format!("server config: {e}")))?;
+    let mut server_config = rustls::ServerConfig::builder_with_provider(
+        rustls::crypto::aws_lc_rs::default_provider().into(),
+    )
+    .with_safe_default_protocol_versions()
+    .map_err(|e| LifegwError::Tls(format!("protocol versions: {e}")))?
+    .with_no_client_auth()
+    .with_single_cert(certs, key)
+    .map_err(|e| LifegwError::Tls(format!("server config: {e}")))?;
     server_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     Ok(TlsAcceptor::from(Arc::new(server_config)))
 }
@@ -259,9 +263,13 @@ mod tests {
             let cert = cert.expect("parse cert");
             roots.add(cert).expect("add to root store");
         }
-        let client_config = rustls::ClientConfig::builder()
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+        let client_config = rustls::ClientConfig::builder_with_provider(
+            rustls::crypto::aws_lc_rs::default_provider().into(),
+        )
+        .with_safe_default_protocol_versions()
+        .expect("safe default protocol versions")
+        .with_root_certificates(roots)
+        .with_no_client_auth();
         let connector = tokio_rustls::TlsConnector::from(Arc::new(client_config));
 
         let stream = TcpStream::connect(&local).await.expect("tcp connect");

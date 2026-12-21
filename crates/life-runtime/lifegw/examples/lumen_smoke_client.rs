@@ -355,10 +355,14 @@ async fn step5_warp_drive_updates_subscription(ws_url: &str, token: &str) -> Res
         .insert("Sec-WebSocket-Protocol", "graphql-transport-ws".parse()?);
 
     // 2. Build a rustls ClientConfig with our dev-cert-trusting verifier.
-    let tls_config = ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(AcceptAnyCert))
-        .with_no_client_auth();
+    let tls_config = ClientConfig::builder_with_provider(
+        tokio_rustls::rustls::crypto::aws_lc_rs::default_provider().into(),
+    )
+    .with_safe_default_protocol_versions()
+    .expect("safe default protocol versions")
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(AcceptAnyCert))
+    .with_no_client_auth();
     let connector = Connector::Rustls(Arc::new(tls_config));
 
     // 3. Dial, handshake, upgrade — all in one call.
@@ -516,7 +520,7 @@ async fn step5_warp_drive_updates_subscription(ws_url: &str, token: &str) -> Res
 #[tokio::main]
 async fn main() -> Result<()> {
     // Install rustls default crypto provider before any TLS handshake.
-    let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+    let _ = tokio_rustls::rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     let endpoint =
         std::env::var("WARP_SERVER_ROOT_URL").unwrap_or_else(|_| "https://127.0.0.1:8443".into());

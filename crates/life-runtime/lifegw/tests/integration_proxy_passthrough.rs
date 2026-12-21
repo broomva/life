@@ -324,9 +324,13 @@ async fn tls_dial(
             .add(cert)
             .map_err(|e| std::io::Error::other(format!("root: {e}")))?;
     }
-    let mut client_config = rustls::ClientConfig::builder()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+    let mut client_config = rustls::ClientConfig::builder_with_provider(
+        rustls::crypto::aws_lc_rs::default_provider().into(),
+    )
+    .with_safe_default_protocol_versions()
+    .expect("safe default protocol versions")
+    .with_root_certificates(roots)
+    .with_no_client_auth();
     // Sub-phase A's tonic-web layer expects HTTP/1.1 for browser fetch and
     // HTTP/2 for native gRPC — for the gRPC client below we negotiate
     // `h2` via ALPN.
