@@ -214,9 +214,13 @@ impl TestEnv {
                             .add(cert)
                             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
                     }
-                    let cfg = rustls::ClientConfig::builder()
-                        .with_root_certificates(roots)
-                        .with_no_client_auth();
+                    let cfg = rustls::ClientConfig::builder_with_provider(
+                        rustls::crypto::aws_lc_rs::default_provider().into(),
+                    )
+                    .with_safe_default_protocol_versions()
+                    .expect("safe default protocol versions")
+                    .with_root_certificates(roots)
+                    .with_no_client_auth();
                     let connector = tokio_rustls::TlsConnector::from(Arc::new(cfg));
                     let domain =
                         rustls::pki_types::ServerName::try_from("localhost").map_err(into_io)?;

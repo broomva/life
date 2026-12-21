@@ -200,10 +200,14 @@ impl CertReloader {
 fn build_server_config(cert_path: &Path, key_path: &Path) -> LifegwResult<rustls::ServerConfig> {
     let certs = load_certs(cert_path)?;
     let key = load_private_key(key_path)?;
-    let mut cfg = rustls::ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(certs, key)
-        .map_err(|e| LifegwError::Tls(format!("server config: {e}")))?;
+    let mut cfg = rustls::ServerConfig::builder_with_provider(
+        rustls::crypto::aws_lc_rs::default_provider().into(),
+    )
+    .with_safe_default_protocol_versions()
+    .map_err(|e| LifegwError::Tls(format!("protocol versions: {e}")))?
+    .with_no_client_auth()
+    .with_single_cert(certs, key)
+    .map_err(|e| LifegwError::Tls(format!("server config: {e}")))?;
     // Lumen Phase α: must match `listener::build_acceptor`'s ALPN list
     // exactly so cert rotations don't drop the h2 advertisement (which
     // would re-break Lumen mid-flight). See the comment on
